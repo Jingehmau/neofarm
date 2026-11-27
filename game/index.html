@@ -428,6 +428,10 @@ html, body { background: #4a8b32; }
 .lvlbox .lv { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: space-between; gap: 4px; white-space: nowrap; font-size: 10px; color: #fff; text-shadow: 0 1px 0 #0006; }
 .lvlbox .lv span { white-space: nowrap; }
 
+/* v15 — seleção de perfis */
+.neo-slot { width: 100%; display: block; text-align: left; margin: 4px 0; }
+.neo-slot .tiny { color: #6d4c41; margin-top: 2px; }
+
 </style>
 <style>
 /* ============================================================
@@ -4850,8 +4854,9 @@ const MORE_VIEWS = {
     return `<div class="card"><div class="row sb"><b>🔊 Sons</b><button class="btn sm ${S.settings.sound ? '' : 'g'}" data-a="toggleSound">${S.settings.sound ? 'Ligado' : 'Desligado'}</button></div></div>
       <div class="card"><b>💾 Backup do progresso</b><div class="small">Copie o código para guardar seu progresso ou levar para outro aparelho.</div><textarea id="saveTxt" style="width:100%;height:80px;margin:6px 0;font-size:10px" placeholder="Cole aqui um código para importar"></textarea><div class="row"><button class="btn sm" data-a="exportSave">Gerar código</button><button class="btn o sm" data-a="importSave">Importar código</button></div></div>
       <div class="card"><b>☁️ Atualizar do servidor</b><div class="small">Carrega a versão mais recente do jogo diretamente do homedroid, sem instalar APK novo. Precisa de Tailscale ativo.</div><button class="btn bl sm" data-a="cloudUpdate" style="margin-top:6px">Baixar versão nova</button></div>
+      <div class="card"><b>🌱 Novo jogo</b><div class="small">Começa do zero no save atual (mantém os outros perfis intactos).</div><button class="btn bl sm" data-a="neoNewCurrent" style="margin-top:6px">Começar novo jogo</button></div>
       <div class="card"><b>⚠️ Apagar tudo</b><div class="small">Apaga todo o progresso, incluindo prestígio e conquistas.</div><button class="btn r sm" data-a="resetAsk" style="margin-top:6px">Apagar progresso</button></div>
-      <div class="card center tiny">NeoFarm v14.1 · salvo automaticamente</div>`;
+      <div class="card center tiny">NeoFarm v15.0 · salvo automaticamente</div>`;
   },
 };
 const SCREENS = { farm: () => '', market: renderMarket, orders: renderOrders, shop: renderShop, more: renderMore };
@@ -5050,7 +5055,7 @@ function penSection(o) {
   const list = penAnimals(o); const key = o.sp; const nests = S.nests.filter(n => n.pen === o.id);
   const uc = penUpCost(o);
   let h = `<div class="row sb"><b>${list.length + nests.length}/${penCap(o)} vagas</b>${(o.lvl || 0) < 5 ? `<button class="btn bl sm" data-a="penUp" data-id="${o.id}">⬆️ +1 vaga</button>` : '<span class="chip ok">MÁX</span>'}</div>${(o.lvl || 0) < 5 ? `<div class="tiny">${costHtml(uc.money, uc.mats)}</div>` : ''}`;
-  h += `<div class="actions" style="margin:8px 0"><button class="btn o" data-a="penFeed" data-id="${o.id}">🍽️ Alimentar</button><button class="btn" data-a="penCollect" data-id="${o.id}">🧺 Coletar</button><button class="btn p" data-a="breedOpen">🐣 Cruzar</button></div>`;
+  h += `<div class="actions" style="margin:8px 0"><button class="btn o" data-a="penFeed" data-id="${o.id}">🍽️ Alimentar</button><button class="btn bl" data-a="goto" data-to="market:buy">🛒 Comprar ração</button><button class="btn" data-a="penCollect" data-id="${o.id}">🧺 Coletar</button><button class="btn p" data-a="breedOpen">🐣 Cruzar</button></div>`;
   if (key !== 'santuario' && ANIMALS[key].buy) h += `<button class="btn" style="width:100%;margin-bottom:8px" data-a="buyAnimal" data-sp="${key}">Comprar ${ANIMALS[key].e} ${ANIMALS[key].name} — $${fmt(animalBuyCost(key))}</button>`;
   if (key === 'santuario') h += `<div class="card small">Fênix, Unicórnio e Dragão nascem de itens lendários (Inventário › Usar). Eles vêm de expedições raríssimas, do Baú e da loja do evento.</div>`;
   if (nests.length) h += `<div class="card"><b>🥚 Ninhos</b>${nests.map(n => `<div class="small">${ANIMALS[n.sp].e} ${rarTag(ANIMAL_RARITY, n.r)} nasce em ${fmtT((n.end - NOW) / 1000)}</div>`).join('')}</div>`;
@@ -5247,7 +5252,17 @@ const ACT = {
   uprootAsk: d => confirmBox('Arrancar planta', 'A planta e a semente serão perdidas. Continuar?', 'uproot', { id: d.id }, 'r'),
   uproot: d => { const o = findObj(+d.id); const p = plotOf(o); p.c = null; p.t0 = p.t1 = 0; p.w = false; closeModal(); },
   /* animais */
-  penFeed: d => { const o = findObj(+d.id); let n = 0; penAnimals(o).forEach(a => n += feedAnimal(a)); toast(n ? `🍽️ ${n} refeições servidas` : 'Ninguém comeu (sem ração ou já satisfeitos)'); },
+  penFeed: d => {
+    const o = findObj(+d.id); let n = 0; const falta = {};
+    penAnimals(o).forEach(a => {
+      const sp = ANIMALS[a.sp];
+      if ((!a.next || a.meals < maxMeals(a)) && invCount(sp.feed) < feedNeed(a)) falta[sp.feed] = (falta[sp.feed] || 0) + feedNeed(a);
+      n += feedAnimal(a);
+    });
+    if (n) toast(`🍽️ ${n} refeições servidas`, 'gold');
+    else if (Object.keys(falta).length) toast('Falta ração: ' + Object.keys(falta).map(k => ic(k) + ' ' + nm(k) + ' ×' + falta[k]).join(', '));
+    else toast('Os animais já estão satisfeitos');
+  },
   penCollect: d => { const o = findObj(+d.id); let n = 0, full = false; for (const a of penAnimals(o)) { const r = collectAnimal(a); if (r < 0) { full = true; break; } n += r; } if (n) { toast(`🧺 +${n} produtos`); SFX.harvest(); } if (full) err('📦 Celeiro cheio!'); },
   penUp: d => { if (err(upgradePen(+d.id))) return; SFX.coin(); toast('⬆️ Cercado ampliado!'); },
   feed: d => { const a = S.animals.find(x => x.id === +d.id); const n = feedAnimal(a); if (!n) err(a.meals >= maxMeals(a) ? 'Já está satisfeito' : 'Sem ' + nm(ANIMALS[a.sp].feed)); if (!U.modal) render(); },
@@ -7844,6 +7859,7 @@ if (!NEO_SYNC_URL) {
 let neoSyncBusy = false, neoTimer = null, neoPushedAt = 0;
 
 function neoPush() {
+  if (typeof NEO_PROFILE_READY !== 'undefined' && !NEO_PROFILE_READY) return;
   if (neoSyncBusy || !S) return;
   neoSyncBusy = true;
   try {
@@ -7856,6 +7872,7 @@ function neoPush() {
   } catch (e) { } finally { neoSyncBusy = false; }
 }
 function neoPull() {
+  if (typeof NEO_PROFILE_READY !== 'undefined' && !NEO_PROFILE_READY) return;
   if (!S) return;
   fetch(NEO_SYNC_URL, { cache: 'no-store' })
     .then(r => r.json())
@@ -7954,6 +7971,77 @@ Object.assign(ACT, {
     render();
     if (typeof toast === 'function') toast('🧪 Modo desenvolvedor ativo — tudo liberado!', 'gold');
   },
+});
+
+</script>
+<script>
+/* ============================================================
+   NeoFarm v15 — perfis com saves separados + novo jogo
+   ============================================================ */
+'use strict';
+var NEO_PROFILE_READY = false;
+const NEO_SLOTS = 3;
+
+function neoSlotKey(i) { return 'neofarm_slot_' + i; }
+function neoSlotRead(i) {
+  try { const r = localStorage.getItem(neoSlotKey(i)); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+}
+function neoSlotWrite(i, obj) { try { localStorage.setItem(neoSlotKey(i), JSON.stringify(obj)); } catch (e) { } }
+function neoFreshSave() { const s = newState(); startGame(s); return s; }
+function neoSlotSummary(i) {
+  const s = neoSlotRead(i);
+  if (!s) return 'Vazio';
+  return 'Nv ' + (s.level || 1) + ' · 💰' + (typeof fmt === 'function' ? fmt(s.money || 0) : (s.money || 0));
+}
+function neoSelectSlot(i) {
+  let s = neoSlotRead(i);
+  if (!s) { s = neoFreshSave(); neoSlotWrite(i, s); }
+  try { S = migrate(JSON.parse(JSON.stringify(s))); } catch (e) { S = neoFreshSave(); }
+  NOW = Date.now();
+  try { localStorage.setItem('neofarm_active_slot', String(i)); } catch (e) { }
+  NEO_PROFILE_READY = true;
+  if (typeof save === 'function') save();
+  if (typeof render === 'function') render();
+  if (typeof hideProfileScreen === 'function') hideProfileScreen();
+  if (typeof toast === 'function') toast('🎮 Save ' + i + ' carregado', 'gold');
+}
+function neoNewGame(i) {
+  if (typeof confirm === 'function' && !confirm('Começar um novo jogo do zero no save ' + i + '? O progresso atual desse save será apagado.')) return;
+  const s = neoFreshSave(); neoSlotWrite(i, s); neoSelectSlot(i);
+  if (typeof toast === 'function') toast('🌱 Novo jogo iniciado!', 'gold');
+}
+function neoActiveSlot() {
+  let i = 1;
+  try { i = +(localStorage.getItem('neofarm_active_slot') || 1) || 1; } catch (e) { }
+  return Math.max(1, Math.min(NEO_SLOTS, i));
+}
+
+showProfileScreen = function () {
+  if (document.getElementById('profileScreen')) return;
+  const el = document.createElement('div');
+  el.id = 'profileScreen'; el.className = 'profile-screen';
+  let html = '<div class="profile-card"><div class="p-logo">⚡</div><h1>NeoFarm</h1><p>Escolha um save para jogar</p>';
+  for (let i = 1; i <= NEO_SLOTS; i++) html += `<button class="btn neo-slot" data-a="neoSlot" data-i="${i}">💾 Save ${i}<div class="tiny">${neoSlotSummary(i)}</div></button>`;
+  html += `<button class="btn bl neo-slot" data-a="neoNew" data-i="${neoActiveSlot()}">🌱 Novo jogo do zero</button>`;
+  html += `<button class="btn p neo-slot" data-a="neoDev">🧪 Modo desenvolvedor</button></div>`;
+  el.innerHTML = html;
+  document.body.appendChild(el);
+  try { closeModalSilent(); } catch (e) { }
+};
+
+Object.assign(ACT, {
+  neoSlot: d => neoSelectSlot(+d.i),
+  neoNew: d => neoNewGame(+d.i),
+  neoNewCurrent: () => neoNewGame(neoActiveSlot()),
+  neoDev: () => {
+    devApply(); S.__devProfile = 1; NEO_PROFILE_READY = true;
+    if (typeof save === 'function') save();
+    if (typeof render === 'function') render();
+    if (typeof hideProfileScreen === 'function') hideProfileScreen();
+    if (typeof toast === 'function') toast('🧪 Modo desenvolvedor ativo!', 'gold');
+  },
+  profileNormal: () => neoSelectSlot(neoActiveSlot()),
+  profileDev: () => ACT.neoDev(),
 });
 
 </script>
