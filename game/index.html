@@ -423,6 +423,11 @@ html, body { background: #4a8b32; }
 .profile-card .btn { width: 100%; }
 .profile-card .tiny { margin-top: 4px; }
 
+/* v13.4 — topo: nível/XP sem quebra de linha */
+.lvlbox { flex: 1.4 1 110px; min-width: 100px; }
+.lvlbox .lv { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: space-between; gap: 4px; white-space: nowrap; font-size: 10px; color: #fff; text-shadow: 0 1px 0 #0006; }
+.lvlbox .lv span { white-space: nowrap; }
+
 </style>
 <style>
 /* ============================================================
@@ -4483,7 +4488,7 @@ function renderTop() {
   const w = weather(); const h = String(gameHour()).padStart(2, '0'), m = String(gameMinute()).padStart(2, '0');
   const p = clamp01(S.xp / xpNeed(S.level)) * 100;
   morph($('top'), `<div class="lvstar" data-a="goto" data-to="more:skills"><span>${S.level}</span></div>
-    <div class="lvlbox"><div class="lv"><span>Nível ${S.level}</span><span>${fmt(S.xp)} / ${fmt(xpNeed(S.level))} XP</span></div><div class="xpbar"><i style="width:${p.toFixed(1)}%"></i></div>${S.prestige.count ? `<div class="tiny" style="color:#ffe082">⭐ Renascido ${S.prestige.count}×</div>` : ''}</div>
+    <div class="lvlbox"><div class="lv"><span>Nv${S.level}</span><span>${fmt(S.xp)}/${fmt(xpNeed(S.level))}</span></div><div class="xpbar"><i style="width:${p.toFixed(1)}%"></i></div>${S.prestige.count ? `<div class="tiny" style="color:#ffe082">⭐ Renascido ${S.prestige.count}×</div>` : ''}</div>
     <div class="res coin" data-a="goto" data-to="market:"><i>💰</i><span>${fmt(S.money)}</span></div><div class="res gem" data-a="goto" data-to="market:"><i>☘️</i><span>${fmt(S.gems)}</span></div><div class="res" data-a="goto" data-to="inv:" title="Inventário">🎒</div>
     <div class="clock" data-a="weatherInfo">${w.e} ${h}:${m}<br>${isNight() ? (isFullMoon() ? '🌕' : '🌙') : '☀️'}</div>`);
 }
@@ -4844,8 +4849,9 @@ const MORE_VIEWS = {
   settings() {
     return `<div class="card"><div class="row sb"><b>🔊 Sons</b><button class="btn sm ${S.settings.sound ? '' : 'g'}" data-a="toggleSound">${S.settings.sound ? 'Ligado' : 'Desligado'}</button></div></div>
       <div class="card"><b>💾 Backup do progresso</b><div class="small">Copie o código para guardar seu progresso ou levar para outro aparelho.</div><textarea id="saveTxt" style="width:100%;height:80px;margin:6px 0;font-size:10px" placeholder="Cole aqui um código para importar"></textarea><div class="row"><button class="btn sm" data-a="exportSave">Gerar código</button><button class="btn o sm" data-a="importSave">Importar código</button></div></div>
+      <div class="card"><b>☁️ Atualizar do servidor</b><div class="small">Carrega a versão mais recente do jogo diretamente do homedroid, sem instalar APK novo. Precisa de Tailscale ativo.</div><button class="btn bl sm" data-a="cloudUpdate" style="margin-top:6px">Baixar versão nova</button></div>
       <div class="card"><b>⚠️ Apagar tudo</b><div class="small">Apaga todo o progresso, incluindo prestígio e conquistas.</div><button class="btn r sm" data-a="resetAsk" style="margin-top:6px">Apagar progresso</button></div>
-      <div class="card center tiny">NeoFarm v13.1 · salvo automaticamente</div>`;
+      <div class="card center tiny">NeoFarm v13.7 · salvo automaticamente</div>`;
   },
 };
 const SCREENS = { farm: () => '', market: renderMarket, orders: renderOrders, shop: renderShop, more: renderMore };
@@ -7670,18 +7676,19 @@ ACT.mktQty = d => { U.sellQty = {}; U.buyQty = {}; _mktQtyFix(d); };
 /* ---------- 5. rotação de objetos no modo edição ---------- */
 const _drawObjRot = drawObj;
 drawObj = function (ctx, o, bubbles, locked) {
-  if (!o || !o.rot) return _drawObjRot(ctx, o, bubbles, locked);
+  const r = o ? (((o.rot || 0) % 2) + 2) % 2 : 0;
+  if (!r) return _drawObjRot(ctx, o, bubbles, locked);
   const cx = (o.x + o.w / 2) * TS, cy = (o.y + o.h / 2) * TS;
   ctx.save();
-  ctx.translate(cx, cy); ctx.rotate((o.rot % 4) * Math.PI / 2); ctx.translate(-cx, -cy);
+  ctx.translate(cx, cy); ctx.scale(-1, 1); ctx.translate(-cx, -cy);
   try { return _drawObjRot(ctx, o, bubbles, locked); } finally { ctx.restore(); }
 };
 Object.assign(ACT, {
   rotateSel: () => {
     const o = WV.sel;
     if (!o) return toast('Selecione um objeto primeiro');
-    o.rot = ((o.rot || 0) + 1) % 4;
-    save(); renderHud(); toast('🔄 Objeto rotacionado', 'gold');
+    o.rot = (((o.rot || 0) % 2) + 2) % 2 ? 0 : 1;
+    save(); renderHud(); toast('🔄 Objeto girado (espelho)', 'gold');
   },
 });
 
@@ -7832,7 +7839,7 @@ try { NEO_SYNC_URL = localStorage.getItem('neofarmSyncURL') || ''; } catch (e) {
 if (!NEO_SYNC_URL) {
   NEO_SYNC_URL = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol))
     ? location.origin + '/api/save'
-    : 'https://stomach-cloud-option-bryant.trycloudflare.com/api/save';
+    : 'http://100.81.69.99:8098/api/save';
 }
 let neoSyncBusy = false, neoTimer = null, neoPushedAt = 0;
 
@@ -7876,6 +7883,26 @@ save = function () {
 };
 setTimeout(neoPull, 400);
 setInterval(() => { if (S && (S.lastSeen || 0) > neoPushedAt) neoPush(); }, 15000);
+
+</script>
+<script>
+/* NeoFarm — atualização pelo servidor sem instalar APK novo */
+'use strict';
+const NEO_UPDATE_URL = 'http://100.81.69.99:8098/neofarm';
+Object.assign(ACT, {
+  cloudUpdate: () => {
+    try {
+      fetch(NEO_UPDATE_URL, { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(html => {
+          if (!html || html.indexOf('<html') < 0) throw new Error('Página inválida');
+          if (typeof toast === 'function') toast('☁️ A carregar versão do servidor…');
+          document.open(); document.write(html); document.close();
+        })
+        .catch(e => { if (typeof err === 'function') err('Não foi possível atualizar: ' + e.message); });
+    } catch (e) { if (typeof err === 'function') err('Não foi possível atualizar'); }
+  },
+});
 
 </script>
 </body>
