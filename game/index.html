@@ -432,6 +432,18 @@ html, body { background: #4a8b32; }
 .neo-slot { width: 100%; display: block; text-align: left; margin: 4px 0; }
 .neo-slot .tiny { color: #6d4c41; margin-top: 2px; }
 
+/* ===== v16 — acabamento visual mais elaborado ===== */
+#app::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 8000; background: radial-gradient(ellipse at 50% 28%, rgba(255,255,255,.06) 0%, transparent 45%, rgba(18,35,14,.28) 100%); }
+.card { box-shadow: 0 4px 0 #a97a45, 0 8px 18px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.75) !important; }
+.btn { box-shadow: 0 4px 0 #2e7d32, 0 6px 12px rgba(0,0,0,.28), inset 0 2px 0 rgba(255,255,255,.35) !important; }
+.hbtn { box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 6px rgba(0,0,0,.3); border-radius: 12px; }
+#main { background-image: linear-gradient(rgba(255,255,255,.04), rgba(0,0,0,.04)); }
+#top { box-shadow: 0 4px 0 #4a2a14, 0 8px 14px #0005; }
+#nav { box-shadow: 0 -4px 0 #5a3118, 0 -8px 14px #0005; }
+.profile-card { box-shadow: 0 8px 0 #8a5a2f, 0 16px 40px #0006, inset 0 2px 0 #fff9 !important; }
+.qty-step .btn { box-shadow: 0 2px 0 #9e9e9e, inset 0 1px 0 #fff6 !important; }
+.list > * + * { border-top: 1px dashed rgba(160,120,70,.5); }
+
 </style>
 <style>
 /* ============================================================
@@ -4854,9 +4866,9 @@ const MORE_VIEWS = {
     return `<div class="card"><div class="row sb"><b>🔊 Sons</b><button class="btn sm ${S.settings.sound ? '' : 'g'}" data-a="toggleSound">${S.settings.sound ? 'Ligado' : 'Desligado'}</button></div></div>
       <div class="card"><b>💾 Backup do progresso</b><div class="small">Copie o código para guardar seu progresso ou levar para outro aparelho.</div><textarea id="saveTxt" style="width:100%;height:80px;margin:6px 0;font-size:10px" placeholder="Cole aqui um código para importar"></textarea><div class="row"><button class="btn sm" data-a="exportSave">Gerar código</button><button class="btn o sm" data-a="importSave">Importar código</button></div></div>
       <div class="card"><b>☁️ Atualizar do servidor</b><div class="small">Carrega a versão mais recente do jogo diretamente do homedroid, sem instalar APK novo. Precisa de Tailscale ativo.</div><button class="btn bl sm" data-a="cloudUpdate" style="margin-top:6px">Baixar versão nova</button></div>
-      <div class="card"><b>🌱 Novo jogo</b><div class="small">Começa do zero no save atual (mantém os outros perfis intactos).</div><button class="btn bl sm" data-a="neoNewCurrent" style="margin-top:6px">Começar novo jogo</button></div>
+      <div class="card"><b>🌱 Novo jogo</b><div class="small">Começa do zero no save atual (mantém os outros perfis intactos).</div><div class="row wrap" style="gap:6px;margin-top:6px"><button class="btn bl sm" data-a="neoNewCurrent">Começar novo jogo</button><button class="btn p sm" data-a="neoDev">🧪 Modo dev</button></div></div>
       <div class="card"><b>⚠️ Apagar tudo</b><div class="small">Apaga todo o progresso, incluindo prestígio e conquistas.</div><button class="btn r sm" data-a="resetAsk" style="margin-top:6px">Apagar progresso</button></div>
-      <div class="card center tiny">NeoFarm v15.1 · salvo automaticamente</div>`;
+      <div class="card center tiny">NeoFarm v16.0 · salvo automaticamente</div>`;
   },
 };
 const SCREENS = { farm: () => '', market: renderMarket, orders: renderOrders, shop: renderShop, more: renderMore };
@@ -7974,13 +7986,18 @@ Object.assign(ACT, {
 </script>
 <script>
 /* ============================================================
-   NeoFarm v15 — perfis com saves separados + novo jogo
+   NeoFarm v16 — perfis com saves separados, edição e novo jogo
    ============================================================ */
 'use strict';
 var NEO_PROFILE_READY = false;
 const NEO_SLOTS = 3;
 
 function neoSlotKey(i) { return 'neofarm_slot_' + i; }
+function neoNameKey(i) { return 'neofarm_slot_name_' + i; }
+function neoSlotName(i) {
+  try { return localStorage.getItem(neoNameKey(i)) || ('Save ' + i); } catch (e) { return 'Save ' + i; }
+}
+function neoSetSlotName(i, name) { try { localStorage.setItem(neoNameKey(i), name.slice(0, 18) || ('Save ' + i)); } catch (e) { } }
 function neoSlotRead(i) {
   try { const r = localStorage.getItem(neoSlotKey(i)); return r ? JSON.parse(r) : null; } catch (e) { return null; }
 }
@@ -8001,10 +8018,10 @@ function neoSelectSlot(i) {
   if (typeof save === 'function') save();
   if (typeof render === 'function') render();
   if (typeof hideProfileScreen === 'function') hideProfileScreen();
-  if (typeof toast === 'function') toast('🎮 Save ' + i + ' carregado', 'gold');
+  if (typeof toast === 'function') toast('🎮 ' + neoSlotName(i) + ' carregado', 'gold');
 }
 function neoNewGame(i) {
-  if (typeof confirm === 'function' && !confirm('Começar um novo jogo do zero no save ' + i + '? O progresso atual desse save será apagado.')) return;
+  if (typeof confirm === 'function' && !confirm('Começar um novo jogo do zero em "' + neoSlotName(i) + '"? O progresso desse perfil será apagado.')) return;
   const s = neoFreshSave(); neoSlotWrite(i, s); neoSelectSlot(i);
   if (typeof toast === 'function') toast('🌱 Novo jogo iniciado!', 'gold');
 }
@@ -8013,13 +8030,18 @@ function neoActiveSlot() {
   try { i = +(localStorage.getItem('neofarm_active_slot') || 1) || 1; } catch (e) { }
   return Math.max(1, Math.min(NEO_SLOTS, i));
 }
+function neoEditSlot(i) {
+  modal('✏️ Editar perfil', `<div class="card"><div class="small">Altere o nome deste perfil. O progresso fica guardado separadamente.</div><input id="neoSlotNameIn" value="${neoSlotName(i).replace(/"/g, '&quot;')}" maxlength="18" style="width:100%;padding:8px;margin:8px 0;border-radius:8px;border:2px solid #d7b98a"><div class="row wrap" style="gap:6px"><button class="btn" data-a="neoSaveName" data-i="${i}">Salvar</button><button class="btn bl" data-a="neoNewFromEdit" data-i="${i}">🌱 Novo jogo</button><button class="btn r" data-a="neoDeleteSlot" data-i="${i}">Apagar perfil</button><button class="btn g" data-a="close">Cancelar</button></div></div>`);
+}
 
 showProfileScreen = function () {
   if (document.getElementById('profileScreen')) return;
   const el = document.createElement('div');
   el.id = 'profileScreen'; el.className = 'profile-screen';
-  let html = '<div class="profile-card"><div class="p-logo">⚡</div><h1>NeoFarm</h1><p>Escolha um save para jogar</p>';
-  for (let i = 1; i <= NEO_SLOTS; i++) html += `<button class="btn neo-slot" data-a="neoSlot" data-i="${i}">💾 Save ${i}<div class="tiny">${neoSlotSummary(i)}</div></button>`;
+  let html = '<div class="profile-card"><div class="p-logo">⚡</div><h1>NeoFarm</h1><p>Escolha um perfil para jogar</p>';
+  for (let i = 1; i <= NEO_SLOTS; i++) {
+    html += `<div class="row" style="gap:6px"><button class="btn neo-slot grow" data-a="neoSlot" data-i="${i}">💾 ${neoSlotName(i)}<div class="tiny">${neoSlotSummary(i)}</div></button><button class="btn g sm" data-a="neoEditSlot" data-i="${i}" title="Editar">✏️</button></div>`;
+  }
   html += `<button class="btn bl neo-slot" data-a="neoNew" data-i="${neoActiveSlot()}">🌱 Novo jogo do zero</button>`;
   html += `<button class="btn p neo-slot" data-a="neoDev">🧪 Modo desenvolvedor</button></div>`;
   el.innerHTML = html;
@@ -8031,6 +8053,21 @@ Object.assign(ACT, {
   neoSlot: d => neoSelectSlot(+d.i),
   neoNew: d => neoNewGame(+d.i),
   neoNewCurrent: () => neoNewGame(neoActiveSlot()),
+  neoNewFromEdit: d => { closeModal(); neoNewGame(+d.i); },
+  neoEditSlot: d => neoEditSlot(+d.i),
+  neoSaveName: d => {
+    const el = document.getElementById('neoSlotNameIn');
+    if (el) neoSetSlotName(+d.i, el.value);
+    closeModal(); showProfileScreen();
+    if (typeof toast === 'function') toast('Nome do perfil salvo');
+  },
+  neoDeleteSlot: d => {
+    if (typeof confirm === 'function' && !confirm('Apagar este perfil e todo o seu progresso?')) return;
+    const i = +d.i;
+    try { localStorage.removeItem(neoSlotKey(i)); localStorage.removeItem(neoNameKey(i)); } catch (e) { }
+    closeModal(); showProfileScreen();
+    if (typeof toast === 'function') toast('Perfil apagado');
+  },
   neoDev: () => {
     devApply(); S.__devProfile = 1; NEO_PROFILE_READY = true;
     if (typeof save === 'function') save();
