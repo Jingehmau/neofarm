@@ -2363,7 +2363,12 @@ const HUNGER_LV = [['Normal', 0], ['Reduzida (−30%)', 0.3], ['Baixa (−50%)',
 function hungerRelief() { const h = S && S.set && S.set.hunger !== undefined ? S.set.hunger : 2; return (HUNGER_LV[h] || HUNGER_LV[2])[1]; }
 const mq = def => U.mktQty || def;
 const mqLab = def => { const m = mq(def); return m === 'max' ? 'Máx' : m + '×'; };
-function buyLab(def, unit) { const m = mq(def), n = m === 'max' ? Math.max(1, Math.floor(S.money / unit)) : m; return `${m === 'max' ? 'Máx ' : ''}${fmt(n)}× $${fmt(unit * n)}`; }
+function buyLab(def, unit) {
+  const m = mq(def), u = Math.max(1, +unit || 1);
+  const can = Math.max(1, Math.floor(S.money / u));
+  const n = m === 'max' ? can : Math.max(1, Math.min(can, +m || +def || 1));
+  return `${m === 'max' ? 'Máx ' : ''}${fmt(n)}× $${fmt(u * n)}`;
+}
 
 /* Colheitadeira: replantio opcional (Mais → Ajustes) */
 function autoRun(fn) {
@@ -4099,19 +4104,28 @@ function renderMarket() {
         const sat = satMult(e.id) < 0.9 ? ' <span class="chip no">📉 saturado</span>' : '';
         const use = USABLE[e.id] || LEGEND_EGGS[e.id] ? `<button class="btn p sm" data-a="useItem" data-id="${e.id}">Usar</button>` : '';
         const gq = mq(1), def = gq === 'max' ? e.n : Math.max(1, +gq || 1);
-        const qn = Math.max(1, (U.sellQty && U.sellQty[e.k]) || def);
-        return `<div class="li"><span class="ico">${ic(e.id)}</span><div class="grow"><b>${nm(e.id)}</b> <span class="qi">${QUALITY[e.q].icon}</span><div class="small">×${fmt(e.n)} · $${fmt(p)} ${tr}${sat}</div></div>${use}<div class="qty-step"><button class="btn sm g" data-a="sellQty" data-k="${e.k}" data-d="-1">−</button><b>${fmt(qn)}</b><button class="btn sm g" data-a="sellQty" data-k="${e.k}" data-d="1">+</button></div><button class="btn sm" data-a="sell" data-k="${e.k}" data-n="${qn}">$${fmt(p * qn)}</button></div>`;
+        const qn = Math.max(1, Math.min(e.n, (U.sellQty && U.sellQty[e.k]) || def));
+        const plusOff = qn >= e.n ? ' off' : '';
+        return `<div class="li"><span class="ico">${ic(e.id)}</span><div class="grow"><b>${nm(e.id)}</b> <span class="qi">${QUALITY[e.q].icon}</span><div class="small">×${fmt(e.n)} · $${fmt(p)} ${tr}${sat}</div></div>${use}<div class="qty-step"><button class="btn sm g" data-a="sellQty" data-k="${e.k}" data-d="-1">−</button><b>${fmt(qn)}/${fmt(e.n)}</b><button class="btn sm g${plusOff}" data-a="sellQty" data-k="${e.k}" data-d="1">+</button></div><button class="btn sm" data-a="sell" data-k="${e.k}" data-n="${qn}">$${fmt(p * qn)}</button></div>`;
       }).join('') + `</div></div>`;
       h += `<button class="btn r" style="width:100%" data-a="sellAllAsk">Vender tudo deste filtro</button>`;
     }
   } else if (U.mkt === 'buy') {
+    if (typeof trimBuySelections === 'function') trimBuySelections();
+    const reserved = typeof buyBudgetReserved === 'function' ? buyBudgetReserved() : 0;
+    const free = Math.max(0, S.money - reserved);
+    h += `<div class="card"><div class="row sb"><b>💰 Orçamento das compras</b><span class="chip ${free > 0 ? 'ok' : 'no'}">Livre $${fmt(free)}</span></div><div class="small">Reservado: $${fmt(reserved)}. O limite de cada linha já desconta o que você selecionou nas outras.</div>${reserved > 0 ? `<button class="btn g sm" style="margin-top:6px" data-a="clearBuyQty">Limpar seleção</button>` : ''}</div>`;
     h += `<div class="card"><h3>🌱 Sementes comuns</h3><div class="small">Plantar sem sementes compra automaticamente. Estocar aqui é opcional.</div><div class="list">` + BASE_CROPS.filter(c => !c.cond || cropUnlocked(c)).filter(c => regionUnlocked(c.region)).map(c => {
-      const lock = S.level < c.lvl, bq = mq(1), def = bq === 'max' ? 1 : Math.max(1, +bq || 1);
-      const qb = Math.max(1, (U.buyQty && U.buyQty['seed:' + c.id]) || def);
-      return `<div class="li ${lock ? 'dim' : ''}"><span class="ico">${ic(c.id)}</span><div class="grow"><b>${c.name}</b> <span class="tiny">${REGION[c.region].e}</span><div class="small">⏱ ${fmtT(c.t * B('grow'))} · vende ~$${fmt(c.v)} · tem ${seedCount(c.id, 0)}</div></div>${lock ? lvLock(c.lvl) : `<div class="qty-step"><button class="btn sm g" data-a="buyQty" data-id="seed:${c.id}" data-d="-1">−</button><b>${qb}</b><button class="btn sm g" data-a="buyQty" data-id="seed:${c.id}" data-d="1">+</button></div><button class="btn sm" data-a="buySeed" data-c="${c.id}" data-n="${qb}">${buyLab(qb, c.seed)}</button>`}</div>`;
+      const lock = S.level < c.lvl, key = 'seed:' + c.id;
+      const can = typeof buyAffordable === 'function' ? buyAffordable(key) : Math.max(0, Math.floor(S.money / c.seed));
+      const qb = Math.max(0, Math.min(can, (U.buyQty && U.buyQty[key]) || 1));
+      const plusOff = qb >= can ? ' off' : '';
+      const buyOff = qb < 1 ? ' off' : '';
+      const label = qb < 1 ? 'Sem saldo' : `${fmt(qb)}× $${fmt(c.seed * qb)}`;
+      return `<div class="li ${lock ? 'dim' : ''}"><span class="ico">${ic(c.id)}</span><div class="grow"><b>${c.name}</b> <span class="tiny">${REGION[c.region].e}</span><div class="small">⏱ ${fmtT(c.t * B('grow'))} · vende ~$${fmt(c.v)} · tem ${seedCount(c.id, 0)}</div></div>${lock ? lvLock(c.lvl) : `<div class="qty-step"><button class="btn sm g" data-a="buyQty" data-id="${key}" data-d="-1">−</button><b>${fmt(qb)}/${fmt(can)}</b><button class="btn sm g${plusOff}" data-a="buyQty" data-id="${key}" data-d="1">+</button></div><button class="btn sm${buyOff}" data-a="buySeed" data-c="${c.id}" data-n="${qb}">${label}</button>`}</div>`;
     }).join('') + `</div></div>`;
     h += `<div class="card"><h3>☘️ Peças raras (4 Trevos cada)</h3><div class="small">Silo, Celeiro e expansão de terreno.</div><div class="grid" style="grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px">` + GEM_ITEMS.map(id => `<button class="card center" style="margin:0;padding:6px" data-a="buyGem" data-id="${id}"><div style="font-size:24px">${ic(id)}</div><div class="tiny">${nm(id)} (${invCount(id)})</div><div class="chip">☘️ 4</div></button>`).join('') + `</div></div>`;
-    h += `<div class="card"><h3>🧱 Ferramentas e materiais</h3><div class="list">` + BUYABLE_ITEMS.map(id => { const bq = mq(1), def = bq === 'max' ? 1 : Math.max(1, +bq || 1), qb = Math.max(1, (U.buyQty && U.buyQty[id]) || def); return `<div class="li"><span class="ico">${ic(id)}</span><div class="grow"><b>${nm(id)}</b><div class="small">tem ${fmt(invCount(id))}</div></div><div class="qty-step"><button class="btn sm g" data-a="buyQty" data-id="${id}" data-d="-1">−</button><b>${qb}</b><button class="btn sm g" data-a="buyQty" data-id="${id}" data-d="1">+</button></div><button class="btn sm" data-a="buyItem" data-id="${id}" data-n="${qb}">${buyLab(qb, buyPriceItem(id))}</button></div>`; }).join('') + `</div></div>`;
+    h += `<div class="card"><h3>🧱 Ferramentas e materiais</h3><div class="list">` + BUYABLE_ITEMS.map(id => { const unit = buyPriceItem(id), can = typeof buyAffordable === 'function' ? buyAffordable(id) : Math.max(0, Math.floor(S.money / unit)), qb = Math.max(0, Math.min(can, (U.buyQty && U.buyQty[id]) || 1)), plusOff = qb >= can ? ' off' : '', buyOff = qb < 1 ? ' off' : '', label = qb < 1 ? 'Sem saldo' : `${fmt(qb)}× $${fmt(unit * qb)}`; return `<div class="li"><span class="ico">${ic(id)}</span><div class="grow"><b>${nm(id)}</b><div class="small">tem ${fmt(invCount(id))}</div></div><div class="qty-step"><button class="btn sm g" data-a="buyQty" data-id="${id}" data-d="-1">−</button><b>${fmt(qb)}/${fmt(can)}</b><button class="btn sm g${plusOff}" data-a="buyQty" data-id="${id}" data-d="1">+</button></div><button class="btn sm${buyOff}" data-a="buyItem" data-id="${id}" data-n="${qb}">${label}</button></div>`; }).join('') + `</div></div>`;
     h += `<div class="card center small">🐄 Animais: toque no cercado no mapa ou use a <b>Loja</b>.</div>`;
   } else if (U.mkt === 'trader') {
     const b = traderBucket(); if (S.trader.b !== b) { S.trader.b = b; S.trader.bought = {}; }
@@ -4287,7 +4301,7 @@ const MORE_VIEWS = {
     return `<div class="card"><div class="row sb"><b>🔊 Sons</b><button class="btn sm ${S.settings.sound ? '' : 'g'}" data-a="toggleSound">${S.settings.sound ? 'Ligado' : 'Desligado'}</button></div></div>
       <div class="card"><b>💾 Backup do progresso</b><div class="small">Copie o código para guardar seu progresso ou levar para outro aparelho.</div><textarea id="saveTxt" style="width:100%;height:80px;margin:6px 0;font-size:10px" placeholder="Cole aqui um código para importar"></textarea><div class="row"><button class="btn sm" data-a="exportSave">Gerar código</button><button class="btn o sm" data-a="importSave">Importar código</button></div></div>
       <div class="card"><b>⚠️ Apagar tudo</b><div class="small">Apaga todo o progresso, incluindo prestígio e conquistas.</div><button class="btn r sm" data-a="resetAsk" style="margin-top:6px">Apagar progresso</button></div>
-      <div class="card center tiny">NeoFarm v11.1 · salvo automaticamente</div>`;
+      <div class="card center tiny">NeoFarm v13.0 · salvo automaticamente</div>`;
   },
 };
 const SCREENS = { farm: () => '', market: renderMarket, orders: renderOrders, shop: renderShop, more: renderMore };
@@ -6605,9 +6619,9 @@ Object.assign(ACT, {
   setReplant: () => { SET().replant = !replantOn(); SFX.coin(); toast(replantOn() ? '🔁 Replantio automático ligado' : '⏸️ Replantio automático desligado'); render(); },
   setHunger: d => { SET().hunger = +d.i; SFX.coin(); render(); },
   mktQty: d => { U.mktQty = d.n === 'max' ? 'max' : (+d.n || 0); render(); },
-  sell: (d, el, e) => { const [id, q] = d.k.split('|'), have = invQ(id, +(q || 0)); const n = (d.n === 'all' || d.n === 'max') ? have : Math.min(+d.n, have); const v = sell(id, +(q || 0), n); if (v) { floatAt(e, `+$${fmt(v)}`); SFX.coin(); } render(); },
-  buySeed: d => { const c = CROPS[d.c], n = d.n === 'max' ? Math.floor(S.money / c.seed) : +d.n; if (n < 1 || !pay(c.seed * n)) return err('Moedas insuficientes'); seedArr(c.id)[0] += n; SFX.coin(); render(); },
-  buyItem: d => { const u = buyPriceItem(d.id), n = d.n === 'max' ? Math.floor(S.money / u) : +d.n; if (n < 1 || !pay(u * n)) return err('Moedas insuficientes'); invAdd(d.id, n); SFX.coin(); render(); },
+  sell: (d, el, e) => { const [id, q] = d.k.split('|'), have = invQ(id, +(q || 0)); const n = (d.n === 'all' || d.n === 'max') ? have : Math.min(+d.n, have); const v = sell(id, +(q || 0), n); if (U.sellQty) delete U.sellQty[d.k]; if (v) { floatAt(e, `+$${fmt(v)}`); SFX.coin(); } render(); },
+  buySeed: d => { const c = CROPS[d.c]; if (!c) return err('Semente inválida'); const key = 'seed:' + c.id; const can = typeof buyAffordable === 'function' ? buyAffordable(key) : Math.max(0, Math.floor(S.money / c.seed)); const n = d.n === 'max' ? can : Math.min(+d.n || 0, can); if (n < 1 || !pay(c.seed * n)) return err('Moedas insuficientes'); if (U.buyQty) delete U.buyQty[key]; seedArr(c.id)[0] += n; SFX.coin(); render(); },
+  buyItem: d => { const u = buyPriceItem(d.id); if (!(u > 0)) return err('Item inválido'); const can = typeof buyAffordable === 'function' ? buyAffordable(d.id) : Math.max(0, Math.floor(S.money / u)); const n = d.n === 'max' ? can : Math.min(+d.n || 0, can); if (n < 1 || !pay(u * n)) return err('Moedas insuficientes'); if (U.buyQty) delete U.buyQty[d.id]; invAdd(d.id, n); SFX.coin(); render(); },
 });
 
 </script>
@@ -7113,15 +7127,56 @@ draw = function () {
 /* ---------- 2. quantidade por item com +/- (card global = padrão) ---------- */
 U.sellQty = U.sellQty || {};
 U.buyQty = U.buyQty || {};
+
+/* Orçamento compartilhado do Mercado → Comprar.
+   Cada quantidade selecionada reserva o valor correspondente do saldo.
+   Assim trigo + cenoura não podem passar juntos do dinheiro disponível. */
+function buyUnitCost(k) {
+  if (k.indexOf('seed:') === 0) {
+    const c = CROPS[k.slice(5)];
+    return c ? c.seed : 0;
+  }
+  return buyPriceItem(k);
+}
+function buyBudgetReserved(except) {
+  let used = 0;
+  for (const k in (U.buyQty || {})) {
+    if (k === except) continue;
+    const n = Math.max(0, +U.buyQty[k] || 0);
+    if (!n) continue;
+    const u = buyUnitCost(k);
+    if (u > 0) used += u * n;
+  }
+  return used;
+}
+function buyAffordable(k) {
+  const u = buyUnitCost(k);
+  if (!(u > 0)) return 0;
+  return Math.max(0, Math.floor((S.money - buyBudgetReserved(k)) / u));
+}
+function trimBuySelections() {
+  for (const k in (U.buyQty || {})) {
+    const can = buyAffordable(k);
+    const n = Math.max(0, Math.min(+U.buyQty[k] || 0, can));
+    if (n > 0) U.buyQty[k] = n;
+    else delete U.buyQty[k];
+  }
+}
+
 Object.assign(ACT, {
+  clearBuyQty: () => { U.buyQty = {}; render(); },
   sellQty: d => {
     const k = d.k, def = (mq(1) === 'max') ? 1 : Math.max(1, +mq(1) || 1);
-    U.sellQty[k] = Math.max(1, Math.min(999999, (U.sellQty[k] || def) + (+d.d || 0)));
+    const [sid, sq] = k.split('|');
+    const have = Math.max(1, invQ(sid, +(sq || 0)));
+    U.sellQty[k] = Math.max(1, Math.min(have, (U.sellQty[k] || def) + (+d.d || 0)));
     render();
   },
   buyQty: d => {
     const k = d.id, def = (mq(1) === 'max') ? 1 : Math.max(1, +mq(1) || 1);
-    U.buyQty[k] = Math.max(1, Math.min(999999, (U.buyQty[k] || def) + (+d.d || 0)));
+    const can = buyAffordable(k);
+    U.buyQty[k] = Math.max(0, Math.min(can, (U.buyQty[k] || def) + (+d.d || 0)));
+    if (!U.buyQty[k]) delete U.buyQty[k];
     render();
   },
   qtyStep: d => {
@@ -7193,6 +7248,22 @@ setTimeout(() => { try { showProfileScreen(); } catch (e) { } }, 150);
 /* ---------- 7. inventário na gaveta (fora do "Mais") ---------- */
 const invIdx = MORE.findIndex(m => m[0] === 'inv');
 if (invIdx >= 0) MORE.splice(invIdx, 1);
+
+/* trava final de compra: nunca ultrapassar o saldo disponível */
+(function () {
+  function clampBuy(d, key, unit) {
+    var can = (typeof buyAffordable === 'function') ? buyAffordable(key) : Math.floor(S.money / Math.max(1, unit));
+    can = Math.max(0, can);
+    if (can < 1) { if (typeof err === 'function') err('Moedas insuficientes'); return null; }
+    var out = {}; for (var k in d) out[k] = d[k];
+    out.n = Math.max(1, Math.min(+d.n || 1, can));
+    return out;
+  }
+  var _bs = ACT.buySeed;
+  ACT.buySeed = function (d) { var c = CROPS[d && d.c]; if (!c) return _bs.apply(this, arguments); var s = clampBuy(d, 'seed:' + c.id, c.seed); return s ? _bs.call(this, s, arguments[1], arguments[2]) : null; };
+  var _bi = ACT.buyItem;
+  ACT.buyItem = function (d) { var s = clampBuy(d, d && d.id, buyPriceItem(d && d.id)); return s ? _bi.call(this, s, arguments[1], arguments[2]) : null; };
+})();
 
 </script>
 <script>
