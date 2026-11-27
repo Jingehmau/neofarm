@@ -4875,7 +4875,7 @@ const MORE_VIEWS = {
       <div class="card"><b>☁️ Atualizar do servidor</b><div class="small">Carrega a versão mais recente do jogo diretamente do homedroid, sem instalar APK novo. Precisa de Tailscale ativo.</div><button class="btn bl sm" data-a="cloudUpdate" style="margin-top:6px">Baixar versão nova</button></div>
       <div class="card"><b>🌱 Novo jogo</b><div class="small">Começa do zero no save atual (mantém os outros perfis intactos).</div><div class="row wrap" style="gap:6px;margin-top:6px"><button class="btn bl sm" data-a="neoNewCurrent">Começar novo jogo</button><button class="btn p sm" data-a="neoDev">🧪 Modo dev</button></div></div>
       <div class="card"><b>⚠️ Apagar tudo</b><div class="small">Apaga todo o progresso, incluindo prestígio e conquistas.</div><button class="btn r sm" data-a="resetAsk" style="margin-top:6px">Apagar progresso</button></div>
-      <div class="card center tiny">NeoFarm v16.3 · salvo automaticamente</div>`;
+      <div class="card center tiny">NeoFarm v16.4 · salvo automaticamente</div>`;
   },
 };
 const SCREENS = { farm: () => '', market: renderMarket, orders: renderOrders, shop: renderShop, more: renderMore };
@@ -7937,58 +7937,6 @@ Object.assign(ACT, {
       f.onerror = () => { document.body.innerHTML = '<div style="color:#fff;padding:20px">Não foi possível carregar o servidor. Confira o Tailscale.</div>'; };
       document.body.appendChild(f);
     } catch (e) { if (typeof err === 'function') err('Não foi possível atualizar'); }
-  },
-});
-
-</script>
-<script>
-/* NeoFarm — perfis separados (normal vs dev) */
-'use strict';
-const NEO_NORMAL_KEY = 'neofarm_normal_save';
-
-function neoIsDev() {
-  if (S && S.__devProfile) return true;
-  return !!(S && S.level >= 200 && S.money >= 1e12 && S.gems >= 1e6);
-}
-function neoStashNormal() {
-  if (neoIsDev()) return;
-  try { localStorage.setItem(NEO_NORMAL_KEY, JSON.stringify(S)); } catch (e) { }
-}
-function neoRestoreNormal() {
-  let raw = null;
-  try { raw = localStorage.getItem(NEO_NORMAL_KEY); } catch (e) { }
-  if (raw) {
-    try {
-      const parsed = migrate(JSON.parse(raw));
-      const looksDev = (parsed.level >= 200 && parsed.money >= 1e12 && parsed.gems >= 1e6);
-      if (!looksDev) {
-        S = parsed; NOW = Date.now();
-        save(); render();
-        if (typeof toast === 'function') toast('🎮 Perfil normal restaurado', 'gold');
-        return;
-      }
-    } catch (e) { }
-  }
-  S = newState(); startGame(S); NOW = Date.now();
-  save(); render();
-  if (typeof toast === 'function') toast('🎮 Perfil normal iniciado', 'gold');
-}
-
-Object.assign(ACT, {
-  profileNormal: () => {
-    S.profileSeen = 1;
-    neoRestoreNormal();
-    if (typeof hideProfileScreen === 'function') hideProfileScreen();
-    render();
-  },
-  profileDev: () => {
-    neoStashNormal();
-    devApply();
-    S.__devProfile = 1;
-    save();
-    if (typeof hideProfileScreen === 'function') hideProfileScreen();
-    render();
-    if (typeof toast === 'function') toast('🧪 Modo desenvolvedor ativo — tudo liberado!', 'gold');
   },
 });
 
