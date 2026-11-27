@@ -4868,7 +4868,7 @@ const MORE_VIEWS = {
       <div class="card"><b>☁️ Atualizar do servidor</b><div class="small">Carrega a versão mais recente do jogo diretamente do homedroid, sem instalar APK novo. Precisa de Tailscale ativo.</div><button class="btn bl sm" data-a="cloudUpdate" style="margin-top:6px">Baixar versão nova</button></div>
       <div class="card"><b>🌱 Novo jogo</b><div class="small">Começa do zero no save atual (mantém os outros perfis intactos).</div><div class="row wrap" style="gap:6px;margin-top:6px"><button class="btn bl sm" data-a="neoNewCurrent">Começar novo jogo</button><button class="btn p sm" data-a="neoDev">🧪 Modo dev</button></div></div>
       <div class="card"><b>⚠️ Apagar tudo</b><div class="small">Apaga todo o progresso, incluindo prestígio e conquistas.</div><button class="btn r sm" data-a="resetAsk" style="margin-top:6px">Apagar progresso</button></div>
-      <div class="card center tiny">NeoFarm v16.0 · salvo automaticamente</div>`;
+      <div class="card center tiny">NeoFarm v16.1 · salvo automaticamente</div>`;
   },
 };
 const SCREENS = { farm: () => '', market: renderMarket, orders: renderOrders, shop: renderShop, more: renderMore };
@@ -7915,19 +7915,26 @@ setInterval(() => { if (S && (S.lastSeen || 0) > neoPushedAt) neoPush(); }, 1500
 
 </script>
 <script>
-/* NeoFarm — atualização pelo servidor sem instalar APK novo.
-   Usa navegação completa para reiniciar o contexto JS (evita
-   conflito de variáveis globais com document.write). */
+/* NeoFarm — atualização dentro do próprio WebView.
+   Carrega o HTML novo num iframe (contexto JS separado), evitando
+   conflito de variáveis globais e sem abrir o navegador do sistema. */
 'use strict';
 const NEO_UPDATE_URL = 'http://100.81.69.99:8098/neofarm';
 Object.assign(ACT, {
   cloudUpdate: () => {
     try {
-      if (typeof toast === 'function') toast('☁️ A carregar versão do servidor…');
-      window.location.replace(NEO_UPDATE_URL);
-    } catch (e) {
-      if (typeof err === 'function') err('Não foi possível atualizar: ' + e.message);
-    }
+      fetch(NEO_UPDATE_URL, { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(html => {
+          if (!html || html.indexOf('<html') < 0) throw new Error('Página inválida');
+          document.body.innerHTML = '';
+          const f = document.createElement('iframe');
+          f.setAttribute('style', 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#4a8b32;');
+          f.srcdoc = html;
+          document.body.appendChild(f);
+        })
+        .catch(e => { if (typeof err === 'function') err('Não foi possível atualizar: ' + e.message); });
+    } catch (e) { if (typeof err === 'function') err('Não foi possível atualizar'); }
   },
 });
 
